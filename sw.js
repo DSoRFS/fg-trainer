@@ -1,5 +1,5 @@
 /* Service Worker – Fachgespräch-Trainer (RFS). Bei jeder neuen Version VERSION ändern. */
-const VERSION = '2026-11-28-1';
+const VERSION = '2026-11-29-1';
 const CACHE = 'fg-trainer-' + VERSION;
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './favicon.png', './logo-rfs-spedition.jpg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS))); self.skipWaiting(); });

@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>
 /* ===== App-Funktionen (PWA): Installieren, Offline, Updates – Stand 28.11.2026 ===== */
-const APP = { version: '2026-11-28-1', prompt: null, installed: false };
+const APP = { version: '2026-11-29-1', prompt: null, installed: false };
 const IS_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const IS_STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); APP.prompt = e; appInstallUI(); });
@@ -158,7 +158,7 @@ footer{max-width:1280px;margin:0 auto;padding:0 18px 24px;font-size:12px;color:v
   <nav class="tabs"><button data-tab="training" class="on">Training</button><button data-tab="ki">🔌 KI verbinden</button><button data-tab="anleitung">Anleitung</button><button id="installBtn" type="button" onclick="appInstall()" title="Als App installieren">📲 App</button></nav>
 </header>
 <main id="app"></main>
-<footer><span>So</span><span>Robert-Franck-Schule · App-Fassung „KI mit eigenem Zugang“ · Stand 28.11.2026 · alle Unternehmen und Personen fiktiv</span></footer>
+<footer><span>So</span><span>Robert-Franck-Schule · App-Fassung „KI mit eigenem Zugang“ · Stand 29.11.2026 · alle Unternehmen und Personen fiktiv</span></footer>
 <script>
 const BEREICHE = {
   1: 'Güterversendung und Transport',
@@ -1056,6 +1056,7 @@ function kiError(status, detail) {
   if (status === 404) return new Error('Modell oder Adresse nicht gefunden – Modellname und Adresse prüfen.' + d);
   if (status === 400 && /workspace/i.test(String(detail || ''))) return new Error('Der Schlüssel gehört zu keinem Workspace. Lösung: Schlüssel mit ausgewähltem Workspace neu erstellen oder unter „Erweitert“ die Workspace-ID eintragen (Anleitung Schritt 3).' + d);
   if (/CORS requests are not allowed/i.test(String(detail || ''))) return new Error('Dieses Claude-Konto erlaubt keinen Zugriff direkt aus dem Browser. Bitte ein anderes Konto bzw. einen anderen Workspace verwenden.' + d);
+  if (/credit balance|insufficient_quota|billing|quota/i.test(String(detail || ''))) return new Error('Kein Guthaben beim KI-Anbieter: Das API-Konto hat kein (oder zu wenig) Guthaben. Bitte beim Anbieter Guthaben aufladen (Claude: platform.claude.com › Billing › „Buy credits“) und dann erneut versuchen. Ohne KI funktioniert der Selbstlernmodus.' + d);
   if (status >= 500) return new Error('Der KI-Anbieter ist gerade gestört. Bitte später erneut versuchen.' + d);
   return new Error('Der KI-Anbieter hat die Anfrage abgelehnt.' + d);
 }
