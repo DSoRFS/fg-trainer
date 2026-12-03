@@ -158,7 +158,7 @@ footer{max-width:1280px;margin:0 auto;padding:0 18px 24px;font-size:12px;color:v
   <nav class="tabs"><button data-tab="training" class="on">Training</button><button data-tab="ki">🔌 KI verbinden</button><button data-tab="anleitung">Anleitung</button><button id="installBtn" type="button" onclick="appInstall()" title="Als App installieren">📲 App</button></nav>
 </header>
 <main id="app"></main>
-<footer><span>So</span><span>Robert-Franck-Schule · App-Fassung „KI mit eigenem Zugang“ · Stand 29.11.2026 · alle Unternehmen und Personen fiktiv</span></footer>
+<footer><span>So</span><span>Robert-Franck-Schule · App-Fassung „KI mit eigenem Zugang“ · Stand 03.12.2026 · alle Unternehmen und Personen fiktiv</span></footer>
 <script>
 const BEREICHE = {
   1: 'Güterversendung und Transport',
@@ -992,12 +992,17 @@ const S = {
 };
 let timerHandle = null;
 
-/* ================= KI mit eigenem Zugang (Claude, OpenAI, eigener Anbieter) ================= */
+/* ================= KI mit eigenem Zugang (Claude, Google Gemini, OpenAI, eigener Anbieter) ================= */
 const PROVIDERS = {
   anthropic: {
     name: 'Claude (Anthropic)', url: 'https://api.anthropic.com/v1/messages',
     models: [['claude-haiku-5-5', 'Claude Haiku 5.5 – schnell und günstig'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5 – genauere Bewertung']],
     keyUrl: 'https://platform.claude.com/settings/keys', keyHint: 'beginnt meist mit „sk-ant-“'
+  },
+  gemini: {
+    name: 'Google Gemini (kostenloses Kontingent)', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    models: [['gemini-3.8-flash', 'Gemini 3.8 Flash – empfohlen'], ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite – schneller, mehr Anfragen']],
+    keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'Schlüssel aus Google AI Studio (beginnt meist mit „AIza“)'
   },
   openai: {
     name: 'OpenAI (ChatGPT-Modelle)', url: 'https://api.openai.com/v1/chat/completions',
@@ -1050,6 +1055,11 @@ function headers() {
 }
 function kiError(status, detail) {
   const d = detail ? ` (${String(detail).slice(0, 160)})` : '';
+  if (CFG.provider === 'gemini') {
+    if (/api key|API_KEY/i.test(String(detail || '')) || status === 401 || status === 403) return new Error('Der Google-API-Schlüssel ist ungültig oder gesperrt. Schlüssel in Google AI Studio neu kopieren bzw. neu erstellen.' + d);
+    if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(String(detail || ''))) return new Error('Kostenloses Google-Kontingent ausgeschöpft: zu viele Anfragen pro Minute oder das Tageslimit ist erreicht. Eine Minute warten und erneut senden. Ist das Tageslimit erreicht, geht es ab ca. 9 Uhr (deutsche Zeit) wieder – oder Modell „gemini-3.5-flash-lite“ wählen. Es entstehen keine Kosten.' + d);
+    if (/location|region|not supported/i.test(String(detail || ''))) return new Error('Google bietet die Schnittstelle in diesem Land bzw. für dieses Konto nicht an.' + d);
+  }
   if (status === 401 || status === 403) return new Error('Der API-Schlüssel ist ungültig oder hat keine Berechtigung.' + d);
   if (status === 402) return new Error('Beim Anbieter fehlt Guthaben bzw. eine Zahlungsart.' + d);
   if (status === 429) return new Error('Limit erreicht oder Guthaben aufgebraucht – kurz warten bzw. Guthaben beim Anbieter prüfen.' + d);
@@ -1069,6 +1079,7 @@ async function callLLM(prompt, opts = {}) {
   } else {
     body = { model: CFG.model, messages: [{ role: 'user', content: prompt }] };
     if (CFG.provider === 'openai') { body.max_completion_tokens = Math.max(maxTokens * 4, 4000); if (opts.json) body.response_format = { type: 'json_object' }; }
+    else if (CFG.provider === 'gemini') { body.max_tokens = Math.max(maxTokens * 4, 4000); body.reasoning_effort = 'low'; }
     else body.max_tokens = maxTokens;
   }
   let res;
@@ -1078,7 +1089,8 @@ async function callLLM(prompt, opts = {}) {
     throw new Error('Keine Verbindung zum KI-Anbieter. Internetverbindung prüfen. Manche Anbieter erlauben keinen Zugriff direkt aus dem Browser.');
   }
   let data = null; try { data = await res.json(); } catch (e) {}
-  if (!res.ok) throw kiError(res.status, data && (data.error && (data.error.message || data.error.type) || data.message));
+  if (Array.isArray(data)) data = data[0] || null;
+  if (!res.ok) throw kiError(res.status, data && (data.error && (data.error.message || data.error.status || data.error.type) || data.message));
   let text = '';
   if (CFG.provider === 'anthropic') text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
   else text = data.choices && data.choices[0] && data.choices[0].message ? (data.choices[0].message.content || '') : '';
@@ -1301,7 +1313,7 @@ function viewKI() {
   return viewSpeech() + `<section class="card prose">
 <h2>🔌 KI verbinden <span class="pill ${AI.sample ? 'ok' : 'warn'}">${AI.sample ? 'verbunden' : 'nicht verbunden'}</span></h2>
 <p>Die KI ist <b>freiwillig</b>. Ohne KI funktioniert der Trainer vollständig im Selbstlernmodus. Mit KI führt eine KI Ihrer Wahl das Fachgespräch als Prüfer oder Kunde und bewertet danach.</p>
-<div class="hint"><b>Wichtig:</b> Sie brauchen einen eigenen <b>API-Schlüssel</b> beim gewählten Anbieter. Ein normales Chat-Abo (z. B. claude.ai oder ChatGPT Plus) reicht dafür nicht – der API-Zugang ist ein eigenes Konto mit Guthaben. Die Kosten trägt, wer den Schlüssel einträgt. Der Schlüssel bleibt in Ihrem Browser und wird nur an den gewählten Anbieter geschickt.<br><b>Noch kein Schlüssel?</b> <a href="#" onclick="event.preventDefault();document.getElementById('kiGuide').scrollIntoView({behavior:'smooth'})">📘 Schritt-für-Schritt-Anleitung weiter unten</a> (ca. 10 Minuten).</div>
+<div class="hint"><b>Wichtig:</b> Sie brauchen einen eigenen <b>API-Schlüssel</b> beim gewählten Anbieter. Ein normales Chat-Abo (z. B. claude.ai oder ChatGPT Plus) reicht dafür nicht – der API-Zugang ist ein eigenes Konto mit Guthaben. Die Kosten trägt, wer den Schlüssel einträgt. <b>Kostenlos</b> geht es mit <b>Google Gemini</b>: Das kostenlose Kontingent braucht keine Zahlungsart, ist aber auf eine bestimmte Zahl von Anfragen pro Minute und pro Tag begrenzt (Nutzung ab 18 Jahren). Der Schlüssel bleibt in Ihrem Browser und wird nur an den gewählten Anbieter geschickt.<br><b>Noch kein Schlüssel?</b> <a href="#" onclick="event.preventDefault();document.getElementById('kiGuide').scrollIntoView({behavior:'smooth'})">📘 Schritt-für-Schritt-Anleitung weiter unten</a> (ca. 10 Minuten).</div>
 </section>
 <section class="card">
 <h3>1. Anbieter wählen</h3>
@@ -1325,8 +1337,8 @@ ${kiTest.msg ? `<span class="pill ${kiTest.state === 'ok' ? 'ok' : kiTest.state 
 ${guideHTML()}
 <section class="card prose">
 <h3>Kosten und Datenschutz</h3>
-<ul><li><b>Kosten:</b> Abgerechnet wird nach Verbrauch beim Anbieter. Ein Training (Gespräch und Bewertung) braucht grob 100.000 Tokens Eingabe – nach grober Schätzung mit einem günstigen Modell (z. B. Claude Haiku 5.5) wenige Cent, mit einem großen Modell eher 20–30 Cent. Setzen Sie beim Anbieter ein Ausgabenlimit.</li>
-<li><b>Datenschutz:</b> Fall, Ihre Notizen und Antworten gehen an den gewählten Anbieter. Geben Sie keine Namen oder persönlichen Daten ein. Die Nutzung ist freiwillig.</li>
+<ul><li><b>Kosten:</b> Abgerechnet wird nach Verbrauch beim Anbieter. Ein Training (Gespräch und Bewertung) braucht grob 100.000 Tokens Eingabe – nach grober Schätzung mit einem günstigen Modell (z. B. Claude Haiku 5.5) wenige Cent, mit einem großen Modell eher 20–30 Cent. Setzen Sie beim Anbieter ein Ausgabenlimit. <b>Google Gemini</b> ist im kostenlosen Kontingent gratis, solange Sie in Google AI Studio keine Abrechnung („Billing“) einrichten.</li>
+<li><b>Datenschutz:</b> Fall, Ihre Notizen und Antworten gehen an den gewählten Anbieter. Geben Sie keine Namen oder persönlichen Daten ein. Die Nutzung ist freiwillig. Bei Google gilt laut Nutzungsbedingungen (Stand April 2026): Für Nutzer in der EU gelten auch im kostenlosen Kontingent die Datenregeln der bezahlten Nutzung; Google rät trotzdem, keine vertraulichen oder persönlichen Daten zu senden.</li>
 <li><b>Schlüssel:</b> Wer Ihren Schlüssel kennt, kann auf Ihre Kosten die KI nutzen. Nicht weitergeben, an fremden Geräten nicht merken lassen und nach der Nutzung löschen.</li>
 <li><b>Bewertung:</b> Die KI-Bewertung ist eine Trainingshilfe und keine Note.</li></ul>
 </section>`;
@@ -1361,8 +1373,10 @@ async function loadModels() {
   try {
     const res = await fetch(modelsUrl(), { headers: headers() });
     let data = null; try { data = await res.json(); } catch (e) {}
+    if (Array.isArray(data)) data = data[0] || null;
     if (!res.ok) throw kiError(res.status, data && data.error && data.error.message);
     let ids = ((data && data.data) || []).map(x => x.id).filter(Boolean);
+    if (CFG.provider === 'gemini') ids = ids.map(id => id.replace(/^models\//, '')).filter(id => /^gemini/i.test(id) && !/embed|image|tts|audio|live|veo|imagen/i.test(id));
     if (CFG.provider === 'openai') ids = ids.filter(id => /^(gpt|o\d|chatgpt)/i.test(id));
     kiModels = ids.sort();
     kiTest = { state: 'ok', msg: ids.length + ' Modelle geladen – im Feld „Modell“ auswählen.' };
@@ -1405,6 +1419,29 @@ ${guideStep(4, 'Schlüssel in der App eintragen', `<ol>
 ${guideStep(5, 'Kosten im Blick behalten und Schlüssel schützen', `<ul>
 <li>Auf der <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener">Abrechnungsseite</a> sehen Sie Guthaben und Verbrauch. Ist das Guthaben leer, antwortet die KI nicht mehr – es entstehen keine weiteren Kosten.</li>
 <li>Den Schlüssel nie weitergeben. Bei Verdacht auf Missbrauch den Schlüssel auf der Schlüssel-Seite löschen und einen neuen erstellen.</li></ul>`)}`;
+}
+function guideGemini() {
+  return `
+<p>Google bietet für die Gemini-Schnittstelle ein <b>kostenloses Kontingent</b>: Sie brauchen nur ein Google-Konto, keine Kreditkarte. Dafür ist die Zahl der Anfragen pro Minute und pro Tag begrenzt. Für einzelne Trainings reicht das in der Regel. Voraussetzungen laut Google: Sie sind <b>mindestens 18 Jahre</b> alt und nutzen den Dienst für berufliche Zwecke (hier: Ausbildung). Ein Gemini-Chat-Abo (Google One AI) ist dafür nicht nötig und wird nicht genutzt.</p>
+${guideStep(1, 'Google AI Studio öffnen', `<ol>
+<li>Öffnen Sie <a href="https://aistudio.google.com" target="_blank" rel="noopener">aistudio.google.com</a> und melden Sie sich mit einem Google-Konto an (privates Konto; ein Schulkonto ist dafür oft gesperrt).</li>
+<li>Beim ersten Aufruf die Nutzungsbedingungen lesen und bestätigen.</li></ol>`)}
+${guideStep(2, 'API-Schlüssel erstellen', `<ol>
+<li>Öffnen Sie <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (im Menü „Get API key“ bzw. „API-Schlüssel“).</li>
+<li>Klicken Sie auf <b>„Create API key“</b> („API-Schlüssel erstellen“). Wird nach einem Projekt gefragt, das vorgeschlagene Projekt übernehmen bzw. ein neues anlegen lassen.</li>
+<li>Schlüssel <b>kopieren</b>. Er beginnt meist mit „AIza“. Sie finden ihn später wieder auf derselben Seite.</li></ol>`)}
+${guideStep(3, 'Kostenlos bleiben', `<ul>
+<li><b>Keine Abrechnung einrichten:</b> Klicken Sie in AI Studio nicht auf „Set up billing“ bzw. „Abrechnung einrichten“. Ohne hinterlegte Zahlungsart nutzen Sie nur das kostenlose Kontingent – es können keine Kosten entstehen.</li>
+<li>Ihre aktuellen Grenzen (Anfragen pro Minute und pro Tag) zeigt AI Studio unter <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener">„Rate limit“</a>. Das Tageskontingent beginnt um Mitternacht Pazifikzeit neu, also gegen 9 Uhr deutscher Zeit.</li>
+<li>Ist die Grenze erreicht, meldet die App „Kostenloses Google-Kontingent ausgeschöpft“. Dann kurz warten oder das kleinere Modell <b>gemini-3.5-flash-lite</b> wählen.</li></ul>`)}
+${guideStep(4, 'Schlüssel in der App eintragen', `<ol>
+<li>Oben in diesem Reiter „Google Gemini (kostenloses Kontingent)“ wählen.</li>
+<li>Schlüssel in das Feld „API-Schlüssel“ einfügen (Strg+V).</li>
+<li>Modell: <b>gemini-3.8-flash</b> (empfohlen) oder <b>gemini-3.5-flash-lite</b> (schneller, mehr Anfragen). Mit „Modelle vom Anbieter laden“ sehen Sie alle Modelle, die Ihr Konto nutzen darf.</li>
+<li>Auf <b>„Speichern &amp; Verbindung testen“</b> klicken. Erscheint „Verbunden – Antwort: OK“, ist alles fertig.</li></ol>`)}
+${guideStep(5, 'Datenschutz und Sicherheit', `<ul>
+<li>Laut Google-Nutzungsbedingungen (Stand April 2026) gelten für Nutzer in der EU auch im kostenlosen Kontingent die Datenregeln der bezahlten Nutzung. Google rät dennoch, keine vertraulichen oder persönlichen Daten zu senden – geben Sie keine Namen ein.</li>
+<li>Den Schlüssel nie weitergeben. Bei Verdacht auf Missbrauch auf der Schlüssel-Seite löschen und neu erstellen.</li></ul>`)}`;
 }
 function guideOpenAI() {
   return `
@@ -1453,15 +1490,17 @@ function guideTrouble() {
 <tr><td>Schlüssel ungültig oder ohne Berechtigung</td><td>Schlüssel falsch kopiert (Leerzeichen?), abgelaufen oder gelöscht → neu kopieren bzw. neuen Schlüssel erstellen.</td></tr>
 <tr><td>Limit erreicht oder Guthaben aufgebraucht</td><td>Guthaben leer, Ausgabenlimit erreicht oder zu viele Anfragen kurz hintereinander → Guthaben prüfen, kurz warten.</td></tr>
 <tr><td>Schlüssel gehört zu keinem Workspace (Claude)</td><td>Neuen Schlüssel mit ausgewähltem Workspace erstellen oder unter „Erweitert“ die Workspace-ID (beginnt mit „wrkspc_“) eintragen.</td></tr>
+<tr><td>Kostenloses Google-Kontingent ausgeschöpft (Gemini)</td><td>Zu viele Anfragen pro Minute oder Tageslimit erreicht → eine Minute warten; beim Tageslimit ab ca. 9 Uhr erneut versuchen oder „gemini-3.5-flash-lite“ wählen. Es entstehen keine Kosten.</td></tr>
+<tr><td>Google-API-Schlüssel ungültig (Gemini)</td><td>Schlüssel in AI Studio neu kopieren. Mit einem Schul- oder Firmenkonto ist AI Studio oft gesperrt → privates Google-Konto verwenden.</td></tr>
 <tr><td>Modell oder Adresse nicht gefunden</td><td>Modellname falsch oder für Ihr Konto nicht freigeschaltet → „Modelle vom Anbieter laden“ und ein Modell aus der Liste wählen.</td></tr>
 <tr><td>Keine Verbindung zum KI-Anbieter</td><td>Internet prüfen. Trainer in Chrome oder Edge öffnen (Web-Adresse oder installierte App). Bei OpenAI: Claude verwenden (s. o.). Manche Anbieter oder Schulnetze blockieren den Zugriff aus dem Browser – dann anderes Netz (z. B. zu Hause) oder anderen Anbieter versuchen.</td></tr>
 <tr><td>Bewertung kam nicht im erwarteten Format</td><td>„Erneut bewerten“ klicken; bei kleinen Modellen ggf. ein größeres Modell wählen.</td></tr></table>`;
 }
 function guideHTML() {
-  const tabs = [['anthropic', 'Claude (Anthropic)', guideClaude], ['openai', 'OpenAI', guideOpenAI], ['custom', 'Eigener Anbieter', guideCustom]];
+  const tabs = [['anthropic', 'Claude (Anthropic)', guideClaude], ['gemini', 'Google Gemini (kostenlos)', guideGemini], ['openai', 'OpenAI', guideOpenAI], ['custom', 'Eigener Anbieter', guideCustom]];
   return `<section class="card prose" id="kiGuide">
 <h2>📘 Schritt für Schritt: API-Zugang einrichten</h2>
-<p class="muted">Dauer ca. 10 Minuten. Sie brauchen eine E-Mail-Adresse und eine Zahlungsmöglichkeit (z. B. Kreditkarte). Die Seiten der Anbieter sind meist auf Englisch; die Begriffe stehen hier in Anführungszeichen. Bezeichnungen können sich bei den Anbietern ändern.</p>
+<p class="muted">Dauer ca. 10 Minuten. Sie brauchen eine E-Mail-Adresse und – außer bei Google Gemini – eine Zahlungsmöglichkeit (z. B. Kreditkarte). Die Seiten der Anbieter sind meist auf Englisch; die Begriffe stehen hier in Anführungszeichen. Bezeichnungen können sich bei den Anbietern ändern.</p>
 ${tabs.map(([k, t, f]) => `<details class="card" ${CFG.provider === k ? 'open' : ''}><summary><b>${t}</b>${CFG.provider === k ? ' <span class="pill ok">gewählt</span>' : ''}</summary>${f()}</details>`).join('')}
 <details class="card"><summary><b>Probleme lösen</b></summary>${guideTrouble()}</details>
 </section>`;
@@ -1870,8 +1909,8 @@ function viewHelp() {
 <p>A Arbeitsaufträge 60 P. (vier fachliche Aufträge à 15 P.) · B Zusammenhänge und Begründung einschließlich Ergänzungsfragen 25 P. · C Gesprächsführung 15 P. (C1 systematische Darstellung nach Planung – Durchführung – Kontrolle 5, C2 Fachsprache und Rechtsgrundlagen mit Fundstelle 5, C3 situationsbezogene Gesprächsführung 5). Der letzte Arbeitsauftrag („Bereiten Sie das Gespräch … vor“) fließt in C ein. Das Raster ist eine Orientierung; die Bewertung bleibt Sache des Prüfungsausschusses.</p>${noteTable()}
 <h3>KI verbinden (freiwillig)</h3>
 <ul><li><b>Ohne KI</b> funktioniert der Trainer vollständig im Selbstlernmodus – ohne Konto, ohne Kosten.</li>
-<li><b>Mit KI</b> tragen Sie im Reiter „🔌 KI verbinden“ einen eigenen <b>API-Schlüssel</b> ein. Zur Wahl stehen Claude (Anthropic), OpenAI oder ein eigener Anbieter mit OpenAI-kompatibler Schnittstelle. Wie Sie Konto, Guthaben und Schlüssel einrichten, steht Schritt für Schritt im Reiter „🔌 KI verbinden“ unter „📘 Schritt für Schritt: API-Zugang einrichten“.</li>
-<li>Ein normales Chat-Abo (claude.ai, ChatGPT) kann nicht verbunden werden. Der API-Zugang ist ein eigenes Konto beim Anbieter mit Guthaben; abgerechnet wird nach Verbrauch über <b>Ihr</b> Konto.</li>
+<li><b>Mit KI</b> tragen Sie im Reiter „🔌 KI verbinden“ einen eigenen <b>API-Schlüssel</b> ein. Zur Wahl stehen Claude (Anthropic), Google Gemini (kostenloses Kontingent mit Tageslimit, ab 18), OpenAI oder ein eigener Anbieter mit OpenAI-kompatibler Schnittstelle. Wie Sie Konto, Guthaben und Schlüssel einrichten, steht Schritt für Schritt im Reiter „🔌 KI verbinden“ unter „📘 Schritt für Schritt: API-Zugang einrichten“.</li>
+<li>Ein normales Chat-Abo (claude.ai, ChatGPT) kann nicht verbunden werden. Der API-Zugang ist ein eigenes Konto beim Anbieter mit Guthaben; abgerechnet wird nach Verbrauch über <b>Ihr</b> Konto. Ausnahme: Google Gemini im kostenlosen Kontingent (ohne Zahlungsart).</li>
 <li>Der Schlüssel bleibt in Ihrem Browser und geht nur an den gewählten Anbieter. An Schul-PCs nicht „merken“ lassen und nach der Nutzung löschen.</li>
 <li>Vorlesen 🔊 nutzt die Sprachausgabe Ihres Browsers und funktioniert auch ohne KI. Sprechen 🎤 nutzt die Spracheingabe des Browsers (z. B. Chrome, Edge); dabei wird die Sprache zur Erkennung an den Browser-Hersteller übertragen. Alternative: Windows-Taste + H (Windows) bzw. das Mikrofon der Handy-Tastatur.</li></ul>
 <h3>Datenschutz</h3>
